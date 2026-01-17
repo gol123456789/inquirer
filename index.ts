@@ -7,85 +7,106 @@ const emailParser = z.object({
   email: z.string({ error: "not text" }).email({ error: "not a.valid email" }),
 });
 
-type PackageOption = {
+type Choice = {
 	name: string;
 	value: string;
 }
-type res = {
-	pac: string,
-	authReq: boolean,
-	auth: string,
+type ChoiceHelp = {
+	message: string;
+	choices: Choice[],
 }
-let packageOptions: PackageOption[] = [
-     { name: 'npm', value: 'npm' },
-     { name: 'yarn', value: 'yarn' },
-     { name: 'pnpm', value: 'pnpm' },
-   ];
+type res = {
+	optionSel: string,
+	detailed: boolean,
+	detail: string,
+}
 
-const getInputPackageManager = async (options: PackageOption[]) => {
+
+
+const getInputChoice = async (runChoiceHelper: ChoiceHelp) => {
+	return await rawlist(runChoiceHelper);
+	/*
 	return await rawlist({
        message: 'Select a package manager',
 	   choices: options,
      });
+	 */
 };
 
-const getInputEmail = async  (repeats: number = 2) => {
-   const inputEmail = await input({ message: 'enter email for auth' });
-   try {
-        return  [emailParser.parse({ email : inputEmail}), false];
-   } catch (err) {
-       for ( var i = 0; i < err.issues.length; ++i) {
-           console.log(err.issues[i].message);
-       }
-       if (repeats > 0) {
-           return await getInputEmail(--repeats);   	
-       }
-   }
-   return ["", true];
+const getInputDetail = async  (repeats: number = 2) => {
+    const inputEmail = await input({ message: 'enter email for detail' });
+    const em =  emailParser.safeParse({ email : inputEmail});
+    if (em.error) {
+        console.log(z.treeifyError(em.error));
+	} else {
+		return { email: em.data.email, error: false };
+	}
+    if (repeats > 0) {
+       return await getInputDetail(--repeats);   	
+	}
+    return { email: "", error: true };
 };
 
-const removeOption = (data: packageOptions[], name: string) => {
-	return data.filter((pak, i) => {
-         if( pak.name === name ) {
+const removeChoice = (data: ChoiceHelp, name: string) => {
+	data.choices.filter((choice) => {
+         if( choice.name === name ) {
          	return false;
          }
 	    return true;
 	});
+	return data;
 }
-const handleResult = (res: string) => {
+const handleResult = (res: res) => {
 	console.log(res);
 };
 
-const getInputExtendedInfo = async ( pac: string ) => {
+const getInputExtendedInfo = async ( optionSel: string, runChoiceHelper: ChoiceHelp, nameToDetail: string ) => {
     let res = {
-	     pac: pac,
-	     authReq: false,
-	     auth: "",
+	     optionSel: optionSel,
+	     detailed: false,
+	     detail: "",
 	 }	
-	if (pac === "npm"){
-        console.log("you will require auth");
+	if (optionSel === "npm"){
+        console.log("you will require detail");
 	    if (await confirm({ message: 'Continue?' })) {
-	        const email = await getInputEmail();
+	        const email = await getInputDetail();
 	        //email[1] is error
-	        if (email[1]){
+	        if (email.error){
                 console.log("try another option?");
                 const inputAcceptedAnotherOption = await confirm({ message: 'Continue?' });
 	            if (inputAcceptedAnotherOption) {
-	                 res.pac = await getInputPackageManager(removeOption(packageOptions, "npm"));	
+	                 res.optionSel = await getInputChoice(removeChoice(runChoiceHelper, "npm"));	
 	             } else {
-	             	res.pac = '';
+	             	res.optionSel = '';
 	             }
 	         } else {
-	         	 res.authReq = true;
-	         	 res.auth = email[0];
+	         	 res.detailed = true;
+	         	 res.detail = email.email;
 	         }
 	     } else {
-	     //auth not wanted - reduce options
-	          res.pac = await getInputPackageManager(removeOption(packageOptions, "npm"));
+	     //detail not wanted - reduce options
+	          res.optionSel = await getInputChoice(removeChoice(runChoiceHelper, "npm"));
 	     }
 	 }
      handleResult(res);
 };
 
-await getInputExtendedInfo( await getInputPackageManager(packageOptions));
+
+const selectMaybeAddDetail = async (runChoiceHelper: ChoiceHelp, nameToDetail: string) => { 
+    return await getInputExtendedInfo( await getInputChoice(runChoiceHelper), runChoiceHelper, nameToDetail);
+}
+
+let Options: Choice[] = [
+     { name: 'npm', value: 'npm' },
+     { name: 'yarn', value: 'yarn' },
+     { name: 'pnpm', value: 'pnpm' },
+   ];
+const runChoiceHelper = {
+	message: "Please select one:",
+	choices: Options,
+};
+const detail = "npm";
+selectMaybeAddDetail(runChoiceHelper, detail);
+export default selectMaybeAddDetail;
+
 
